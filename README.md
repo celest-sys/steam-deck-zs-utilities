@@ -36,7 +36,9 @@ Every push to `main` runs the [dev build workflow](.github/workflows/dev-build.y
 2. Under General, turn on Developer mode. A Developer page appears in the settings.
 3. On the Developer page, choose "Install Plugin from URL" and enter `https://github.com/celest-sys/steam-deck-zs-utilities/releases/download/dev/zs-utilities.zip`.
 
-"Z's Utilities" then shows up in the Decky tab. To update, install from the same URL again once the workflow has finished. The plugin runs as the `deck` user: `plugin.json` has an empty `flags` list, so Decky does not give it root.
+"Z's Utilities" then shows up in the Decky tab.
+
+To update once the workflow has finished, open the plugin's panel and choose "Update to the latest build" in its Plugin section. This hands the same URL to Decky's installer, so Decky shows its usual install prompt; after you confirm, it replaces the plugin and keeps its settings (balance, EQ presets). Installing from the URL in the Developer page again does the same. The plugin runs as the `deck` user: `plugin.json` has an empty `flags` list, so Decky does not give it root.
 
 ## Build the plugin zip yourself
 

@@ -17,6 +17,7 @@ import {
 import { addEventListener, callable, definePlugin, removeEventListener } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
 import { FaSlidersH } from "react-icons/fa";
+import { UpdateSection } from "./update";
 
 type State = {
   balance: number;
@@ -328,6 +329,7 @@ function Content() {
           <Field label={server} bottomSeparator="none" />
         </PanelSectionRow>
       </PanelSection>
+      <UpdateSection />
     </>
   );
 }
