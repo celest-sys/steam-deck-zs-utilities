@@ -96,6 +96,7 @@ OPS = [0]
 TIMES = []  # pw-cli ms in the current pattern
 RESULTS = []
 CRASHES = [0]
+BAD_TEXT = set()  # places where pw-dump returned non-UTF-8 bytes, reported once each
 LOOP = None
 TMP = None
 LOG = None
@@ -196,7 +197,7 @@ def stamp(t):
 
 def run(cmd, timeout=20):
     try:
-        p = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout)
+        p = subprocess.run(cmd, capture_output=True, text=True, errors="replace", timeout=timeout)
         return p.returncode, p.stdout, p.stderr
     except (OSError, subprocess.TimeoutExpired) as e:
         return -1, "", str(e)
@@ -213,10 +214,37 @@ def dump():
     for attempt in range(3):
         rc, so, se = run(["pw-dump"])
         try:
-            return json.loads(so)
+            objs = json.loads(so)
         except ValueError:
             time.sleep(1)
+            continue
+        if "\ufffd" in so:
+            report_bad_text(objs)
+        return objs
     raise DumpError("pw-dump failed 3 times (rc=%d): %s" % (rc, se.strip()[:200]))
+
+
+def report_bad_text(objs):
+    """Log, once per place, where pw-dump returned bytes that are not UTF-8 (read as U+FFFD).
+    After a graph removal this can be freed memory showing through, so the place matters."""
+    def walk(v, path):
+        if isinstance(v, dict):
+            for k, x in v.items():
+                yield from walk(x, path + [str(k)])
+        elif isinstance(v, list):
+            for i, x in enumerate(v):
+                yield from walk(x, path + [str(i)])
+        elif isinstance(v, str) and "\ufffd" in v:
+            yield path, v
+    for o in objs:
+        name = ((o.get("info") or {}).get("props") or {}).get("node.name", "")
+        for path, v in walk(o, []):
+            where = "object %s %s %s" % (o.get("id"), name, "/".join(path))
+            if where not in BAD_TEXT:
+                BAD_TEXT.add(where)
+                last = OPLOG[-1][1] if OPLOG else "before any operation"
+                out("  WARNING: pw-dump returned non-UTF-8 bytes in %s (last operation: %s): %r"
+                    % (where, last, v[:160]))
 
 
 def sinks(objs):
