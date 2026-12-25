@@ -45,12 +45,16 @@ CONFIG_HINT = re.compile(r"filter-graph|filter-chain|filter\.graph|node\.filter|
 def ipv6(match):
     """Replace a token only if it parses as an IPv6 address (clock times and PCI ids do not)."""
     token = match.group(0)
-    core = token.rstrip(".:")
-    try:
-        ipaddress.IPv6Address(core)
-    except ValueError:
-        return token
-    return "<ip6>" + token[len(core):]
+    end = len(token)
+    while end > 1:  # whole token first, then drop trailing '.' or ':' one at a time (keeps 'fe80::')
+        try:
+            ipaddress.IPv6Address(token[:end])
+            return "<ip6>" + token[end:]
+        except ValueError:
+            if token[end - 1] not in ".:":
+                return token
+            end -= 1
+    return token
 
 
 def mask(text):
