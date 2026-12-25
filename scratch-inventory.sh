@@ -312,15 +312,38 @@ def config():
     out("-- lines about filter graphs, filter chains, mono or channelmix (%d, first 120 shown)" % len(hints))
     for h in hints[:120]:
         out("  " + h)
+    # WirePlumber's own filter-graph rules: the OLED speaker profile uses them on its sink.
+    for path in ("/usr/share/wireplumber/scripts/node/filter-graph.lua",
+                 "/usr/share/wireplumber/hardware-profiles/valve-galileo/wireplumber.conf.d/alsa-card1.conf"):
+        text = read(path).splitlines()
+        out("-- %s (%d lines, first 250 shown)" % (path, len(text)))
+        for l in text[:250]:
+            out("  " + l)
 
 
 def crashes():
     section("9. Crash evidence")
     block(None, ["journalctl", "--list-boots", "--no-pager"], tail=4)
+    rc, so, _ = run(["coredumpctl", "list", "--since", "-3d", "--no-pager"])
     block(None, ["coredumpctl", "list", "--since", "-3d", "--no-pager"], tail=30)
+    for pid, exe in re.findall(r"\s(\d+)\s+\d+\s+\d+\s+SIG\w+\s+\S+\s+(\S+)", so):
+        if not re.search(r"/(pipewire|wireplumber|gamescope)", exe):
+            continue
+        rc, info, se = run(["coredumpctl", "info", pid, "--no-pager"])
+        lines = (info or se).splitlines()
+        head = [l for l in lines if re.match(r"\s*(PID|Signal|Timestamp|Executable|Message):", l)]
+        start = next((i for i, l in enumerate(lines) if "Stack trace of thread" in l), len(lines))
+        stack = []
+        for l in lines[start:start + 41]:
+            if stack and not l.strip():
+                break
+            stack.append(l)
+        out("-- coredumpctl info %s: header and crashing thread (rc=%d)" % (pid, rc))
+        for l in head + stack:
+            out("  " + l.strip())
     for boot in ("-1", "0"):
         block(None, ["journalctl", "--user", "-b", boot, "--no-pager", "-o", "short-precise",
-                     "-u", "pipewire", "-u", "wireplumber", "-u", "pipewire-pulse"], tail=60)
+                     "-u", "pipewire", "-u", "wireplumber", "-u", "pipewire-pulse"], tail=150)
         block(None, ["journalctl", "--user", "-b", boot, "-p", "err", "--no-pager", "-o", "short-precise",
                      "-u", "pipewire*", "-u", "wireplumber*", "-u", "gamescope*", "-u", "steam*"], tail=60)
         block("kernel errors about audio, Bluetooth, GPU or crashes, boot %s" % boot,
@@ -339,12 +362,12 @@ def earlier_runs():
         return
     with open(logs[-1], errors="replace") as f:
         lines = f.read().splitlines()
-    if len(lines) <= 85:
+    if len(lines) <= 400:
         out("-- newest: all %d lines" % len(lines))
         shown = lines
     else:
-        out("-- newest: first 25 and last 60 of %d lines" % len(lines))
-        shown = lines[:25] + ["..."] + lines[-60:]
+        out("-- newest: first 100 and last 300 of %d lines" % len(lines))
+        shown = lines[:100] + ["..."] + lines[-300:]
     for l in shown:
         out("  " + l)
 
