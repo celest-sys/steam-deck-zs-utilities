@@ -41,13 +41,25 @@ def _names(side: str) -> list[str]:
 
 @dataclass(frozen=True)
 class Graph:
-    left: float = 1.0
+    left: float = 1.0  # balance gains, linear
     right: float = 1.0
     bands: tuple[float, ...] = FLAT  # dB per band
 
+    @property
+    def preamp_db(self) -> float:
+        """Minus the largest boost, so a boost never clips; 0 when nothing is boosted."""
+        boost = max(self.bands)
+        return -boost if boost > 0 else 0.0
+
+    def _mults(self) -> tuple[float, float]:
+        # One gain stage per side carries both the balance and the preamp.
+        pre = 10 ** (self.preamp_db / 20)
+        return self.left * pre, self.right * pre
+
     def controls(self) -> dict[str, float]:
         """The values in-place updates set and read-back reports, keyed `node:port`."""
-        out = {f"{PREFIX}L_pre:Mult": self.left, f"{PREFIX}R_pre:Mult": self.right}
+        left, right = self._mults()
+        out = {f"{PREFIX}L_pre:Mult": left, f"{PREFIX}R_pre:Mult": right}
         for side in "LR":
             for name, gain in zip(_names(side)[1:], self.bands):
                 out[f"{name}:Gain"] = gain
@@ -56,7 +68,7 @@ class Graph:
     def text(self) -> str:
         """The SPA-JSON graph description. Must stay within 4095 bytes on PipeWire 1.6.8."""
         nodes, links = [], []
-        for side, mult in (("L", self.left), ("R", self.right)):
+        for side, mult in zip("LR", self._mults()):
             names = _names(side)
             nodes.append(_node(names[0], "linear", [("Mult", mult)]))
             for name, (label, freq, q), gain in zip(names[1:], BANDS, self.bands):

@@ -57,6 +57,15 @@ class FakeAudioSystem:
         g = self._sinks[name].graph
         return None if g is None else (g["zsu_L_pre:Mult"], g["zsu_R_pre:Mult"])
 
+    def bands(self, name: str) -> tuple[float, ...] | None:
+        """The EQ gains on the left side, after checking the right side matches."""
+        g = self._sinks[name].graph
+        if g is None:
+            return None
+        left = tuple(g[f"zsu_L_b{n}:Gain"] for n in range(1, 9))
+        assert left == tuple(g[f"zsu_R_b{n}:Gain"] for n in range(1, 9))
+        return left
+
     def recreate(self, name: str) -> FakeSink:
         """The output comes back as a new node without our graph (resume, WirePlumber restart)."""
         old = self._sinks[name]
@@ -145,6 +154,7 @@ async def settle() -> None:
 class FakeClock:
     now: float = 1000.0
     wall_start: float = 1_767_000_000.0
+    asleep: float = 0.0  # time spent suspended: counts on the boot-time clock only
     _sleepers: list = field(default_factory=list)
     _seq: itertools.count = field(default_factory=itertools.count)
 
@@ -152,7 +162,14 @@ class FakeClock:
         return self.now
 
     def wall(self) -> float:
-        return self.wall_start + self.now
+        return self.wall_start + self.now + self.asleep
+
+    def boottime(self) -> float:
+        return self.now + self.asleep
+
+    def suspend(self, seconds: float) -> None:
+        """Sleep the Deck: the monotonic clock and every timer on it stand still."""
+        self.asleep += seconds
 
     async def sleep(self, seconds: float) -> None:
         fut = asyncio.get_running_loop().create_future()

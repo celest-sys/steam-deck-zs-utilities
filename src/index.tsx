@@ -1,10 +1,17 @@
 import {
   ButtonItem,
+  ConfirmModal,
+  DialogButton,
+  DropdownItem,
   Field,
+  Focusable,
+  ModalRoot,
   PanelSection,
   PanelSectionRow,
   SliderField,
+  TextField,
   ToggleField,
+  showModal,
   staticClasses,
 } from "@decky/ui";
 import { addEventListener, callable, definePlugin, removeEventListener } from "@decky/api";
@@ -16,13 +23,35 @@ type State = {
   autoCorrect: boolean;
   status: string;
   reappliedAt: number | null;
+  eq: {
+    bands: number[]; // dB, one per entry of BANDS
+    selected: string | null; // a preset name, or null while unsaved
+    basedOn: string | null; // the saved preset the sliders came from; Save overwrites it
+    presets: string[];
+    preampDb: number;
+    hdmi: string | null; // the connected HDMI output, if any
+  };
 };
+
+// Preset actions also say whether they worked.
+type Answer = State & { message: string | null };
+
+type Pending = { call: () => Promise<State>; done: (s: State | null) => void };
+
+const BANDS = ["62", "125", "250", "500", "1k", "2k", "4k", "8k"];
 
 const getServerName = callable<[], string>("get_server_name");
 const getState = callable<[], State>("get_state");
 const setBalance = callable<[value: number], State>("set_balance");
 const setAutoCorrect = callable<[on: boolean], State>("set_auto_correct");
 const forceApply = callable<[], State>("force_apply");
+const eqSetBand = callable<[index: number, db: number], State>("eq_set_band");
+const eqSelect = callable<[name: string], Answer>("eq_select");
+const eqSave = callable<[], Answer>("eq_save");
+const eqSaveAs = callable<[name: string], Answer>("eq_save_as");
+const eqDelete = callable<[name: string], Answer>("eq_delete");
+
+const signed = (db: number) => `${db > 0 ? "+" : db < 0 ? "−" : ""}${Math.abs(db).toFixed(1)} dB`;
 
 // Close to the middle counts as centered, so a thumbstick can find neutral.
 const snap = (value: number) => (Math.abs(value) <= 3 ? 0 : value);
@@ -38,23 +67,55 @@ function balanceLabel(value: number): string {
   return `${near} ${pct}% (${far} ${farText})`;
 }
 
+// Asks for a preset name; the text field brings up the Steam keyboard. Stays open on a
+// rejected name so the message can be read and the name fixed.
+function SaveAsModal(props: { closeModal?: () => void; save: (name: string) => Promise<string | null> }) {
+  const [name, setName] = useState("");
+  const [message, setMessage] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+  async function submit() {
+    setSaving(true);
+    const rejected = await props.save(name);
+    setSaving(false);
+    if (rejected) setMessage(rejected);
+    else props.closeModal?.();
+  }
+  return (
+    <ModalRoot closeModal={props.closeModal} onCancel={props.closeModal}>
+      <TextField label="Preset name" value={name} onChange={(e) => setName(e.target.value)} />
+      {message && <div style={{ marginTop: "8px" }}>{message}</div>}
+      <Focusable style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
+        <DialogButton onClick={submit} disabled={saving}>
+          Save
+        </DialogButton>
+        <DialogButton onClick={props.closeModal}>Cancel</DialogButton>
+      </Focusable>
+    </ModalRoot>
+  );
+}
+
 function Content() {
   const [server, setServer] = useState("Checking…");
   // Controls stay off until a real state arrives, so the slider never starts from a guess.
   const [state, setState] = useState<State | null>(null);
   const [problem, setProblem] = useState<string | null>(null);
   const [slider, setSlider] = useState(0);
+  const [bands, setBands] = useState<number[]>(Array(BANDS.length).fill(0));
   const loaded = useRef(false);
-  // One call in flight at a time; a value chosen meanwhile is sent when it returns.
-  const sending = useRef(false);
-  const queued = useRef<number | null>(null);
+  // One call in flight at a time. While one runs, only the latest value per control waits.
+  const busy = useRef(false);
+  const queue = useRef(new Map<string, Pending>());
+  const [message, setMessage] = useState<string | null>(null);
 
-  // The slider takes the balance from the first state only: later ones can lag behind a drag.
+  // States can lag behind a drag. The balance slider takes its value from the first state
+  // only (the backend snaps it to 0 near the middle, which must not pull the slider back);
+  // the EQ sliders follow states whenever no call is in flight.
   function receive(s: State) {
     if (!loaded.current) {
       loaded.current = true;
       setSlider(s.balance);
     }
+    if (!busy.current) setBands(s.eq.bands);
     setProblem(null);
     setState(s);
   }
@@ -73,25 +134,76 @@ function Content() {
     };
   }, []);
 
-  async function send(value: number) {
-    queued.current = value;
-    if (sending.current) return;
-    sending.current = true;
-    while (queued.current !== null) {
-      const next = queued.current;
-      queued.current = null;
+  // Calls run in order. A newer call for the same control replaces one still waiting, whose
+  // promise then gives null, as does a call that fails.
+  function send<T extends State>(key: string, call: () => Promise<T>): Promise<T | null> {
+    return new Promise((resolve) => {
+      queue.current.get(key)?.done(null);
+      queue.current.delete(key);
+      queue.current.set(key, { call, done: (s) => resolve(s as T | null) });
+      pump();
+    });
+  }
+
+  async function pump() {
+    if (busy.current) return;
+    busy.current = true;
+    let last: State | null = null;
+    for (let next = queue.current.entries().next(); !next.done; next = queue.current.entries().next()) {
+      const [key, pending] = next.value;
+      queue.current.delete(key);
       try {
-        receive(await setBalance(next));
+        last = await pending.call();
+        receive(last);
+        pending.done(last);
       } catch (e) {
         fail(e);
+        pending.done(null);
       }
     }
-    sending.current = false;
+    busy.current = false;
+    // Put the sliders back where the backend has them, even if every call failed.
+    if (last) setBands(last.eq.bands);
+    else getState().then(receive, fail);
+  }
+
+  async function preset(key: string, call: () => Promise<Answer>): Promise<string | null> {
+    const answer = await send(key, call);
+    const outcome = answer ? answer.message : "The backend did not answer";
+    setMessage(outcome);
+    return outcome;
+  }
+
+  function saveAs() {
+    showModal(<SaveAsModal save={(name) => preset("eq-save", () => eqSaveAs(name))} />);
+  }
+
+  function save() {
+    const eq = state?.eq;
+    if (eq?.basedOn && eq.presets.includes(eq.basedOn)) preset("eq-save", eqSave);
+    else saveAs();
+  }
+
+  function remove() {
+    const name = state?.eq.selected;
+    if (!name || name === "Flat") return;
+    showModal(
+      <ConfirmModal
+        strTitle={`Delete the preset "${name}"?`}
+        strOKButtonText="Delete"
+        onOK={() => preset("eq-delete", () => eqDelete(name))}
+      />,
+    );
   }
 
   function move(value: number) {
     setSlider(value);
-    send(snap(value));
+    send("balance", () => setBalance(snap(value)));
+  }
+
+  function moveBand(index: number, db: number) {
+    setBands((b) => b.map((v, i) => (i === index ? db : v)));
+    send(`band${index}`, () => eqSetBand(index, db));
   }
 
   const reapplied = state?.reappliedAt
@@ -144,6 +256,71 @@ function Content() {
         </PanelSectionRow>
         <PanelSectionRow>
           <Field label={problem ?? state?.status ?? "Starting…"} description={reapplied} bottomSeparator="none" />
+        </PanelSectionRow>
+      </PanelSection>
+      <PanelSection title="EQ">
+        <PanelSectionRow>
+          <Field
+            label="Applies to HDMI/DisplayPort only"
+            description={state?.eq.hdmi ? `On ${state.eq.hdmi}` : "No HDMI output connected"}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <DropdownItem
+            label="Preset"
+            rgOptions={[
+              { data: "Flat", label: "Flat" },
+              ...(state?.eq.presets ?? []).map((name) => ({ data: name, label: name })),
+              ...(state?.eq.selected === null
+                ? [{ data: null, label: state.eq.basedOn ? `Unsaved (${state.eq.basedOn})` : "Unsaved" }]
+                : []),
+            ]}
+            selectedOption={state?.eq.selected ?? null}
+            onChange={(option) => {
+              if (option.data !== null) preset("eq-select", () => eqSelect(option.data));
+            }}
+            disabled={state === null}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
+          <Focusable style={{ display: "flex", gap: "8px" }}>
+            <DialogButton onClick={save} disabled={state === null} style={{ minWidth: 0 }}>
+              Save
+            </DialogButton>
+            <DialogButton onClick={saveAs} disabled={state === null} style={{ minWidth: 0 }}>
+              Save as…
+            </DialogButton>
+            <DialogButton
+              onClick={remove}
+              disabled={!state?.eq.selected || state.eq.selected === "Flat"}
+              style={{ minWidth: 0 }}
+            >
+              Delete
+            </DialogButton>
+          </Focusable>
+        </PanelSectionRow>
+        {message && (
+          <PanelSectionRow>
+            <Field label={message} bottomSeparator="none" />
+          </PanelSectionRow>
+        )}
+        {BANDS.map((freq, i) => (
+          <PanelSectionRow key={freq}>
+            <SliderField
+              label={`${freq} Hz: ${signed(bands[i])}`}
+              value={bands[i]}
+              min={-12}
+              max={12}
+              step={0.5}
+              onChange={(db) => moveBand(i, db)}
+              disabled={state === null}
+            />
+          </PanelSectionRow>
+        ))}
+        <PanelSectionRow>
+          <Field label="Preamp" bottomSeparator="none">
+            {state ? signed(state.eq.preampDb) : "–"}
+          </Field>
         </PanelSectionRow>
       </PanelSection>
       <PanelSection title="Audio server">
