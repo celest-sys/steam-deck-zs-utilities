@@ -1,0 +1,11 @@
+{
+  "name": "Z's Utilities",
+  "author": "Ezinne Celesta",
+  "flags": [],
+  "api_version": 1,
+  "publish": {
+    "tags": ["audio"],
+    "description": "Drift-proof left/right audio balance for the Steam Deck.",
+    "image": ""
+  }
+}

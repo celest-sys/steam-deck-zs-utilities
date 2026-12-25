@@ -1,0 +1,16 @@
+[project]
+name = "zs-utilities"
+version = "0.0.1"
+description = "Backend of the Z's Utilities Decky plugin"
+# Decky Loader runs plugins on its bundled Python 3.11.
+requires-python = ">=3.11"
+
+[dependency-groups]
+dev = ["pytest>=8"]
+
+[tool.pyright]
+extraPaths = ["py_modules"]
+
+[tool.pytest.ini_options]
+pythonpath = ["py_modules"]
+testpaths = ["tests"]
