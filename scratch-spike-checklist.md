@@ -1,5 +1,7 @@
 # Spike checklist: filter-graph gain on the LCD Deck
 
+**On hold.** Run `scratch-inventory.sh` (ticket 010) first. It only reads, and this spike gets redesigned from what it finds.
+
 This spike checks whether a PipeWire filter graph can hold a per-channel gain on the LCD Steam Deck's outputs, which decides whether the balance plugin can be built as planned (ticket 001). `scratch-spike-filter-graph.sh` runs the automated tests first, then walks you through the manual steps below one at a time. Allow 15 to 20 minutes. The script leaves audio as it found it.
 
 ## Before you start
