@@ -22,7 +22,7 @@ scripts/build-zip.sh
 
 The script installs the frontend dependencies from `pnpm-lock.yaml`, builds the frontend into `dist/`, and packages the plugin as `out/zs-utilities.zip`. The zip holds one `zs-utilities/` folder with `dist/`, `py_modules/`, `main.py`, `plugin.json`, `package.json`, `LICENSE` and this README.
 
-To install a local build, copy the zip to the Deck (for example with `scp out/zs-utilities.zip deck@steamdeck:~/Downloads/` once SSH is set up on the Deck). Then choose "Install Plugin from ZIP File" on Decky's Developer page and browse to it. To rebuild only the frontend while working on it, run `npx pnpm@9 run build`.
+To install a local build, copy the zip to the Deck (for example with `scp out/zs-utilities.zip deck@steamdeck:~/Downloads/` once SSH is set up on the Deck). Then choose "Install Plugin from ZIP File" on Decky's Developer page and browse to it. To rebuild only the frontend while working on it, run `npx pnpm@9.15.9 run build`.
 
 ## Logs
 

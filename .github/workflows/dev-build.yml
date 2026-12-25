@@ -1,6 +1,10 @@
 # On every push to main: run the backend tests, build the plugin zip and
 # replace it on the rolling "dev" pre-release, so the Deck can install from
 # https://github.com/<owner>/<repo>/releases/download/dev/zs-utilities.zip
+#
+# The build job runs third-party code (npm and PyPI packages), so it gets a
+# read-only token that checkout does not keep. Only the publish job can write,
+# and it runs nothing but gh. Actions are pinned to full commit SHAs.
 name: Dev build
 
 on:
@@ -8,8 +12,7 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: write
+permissions: {}
 
 concurrency:
   group: dev-build
@@ -18,30 +21,52 @@ concurrency:
 jobs:
   build:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
-      - uses: astral-sh/setup-uv@v6
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
 
       # Decky Loader runs the backend on Python 3.11.
       - name: Test the backend
         run: uv run --python 3.11 pytest
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
 
       - name: Build the plugin zip
         run: scripts/build-zip.sh
 
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: plugin-zip
+          path: out/zs-utilities.zip
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: plugin-zip
+          path: out
+
       - name: Publish to the dev pre-release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
         run: |
           if gh release view dev >/dev/null 2>&1; then
-            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+            gh api -X PATCH "repos/$GH_REPO/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
           else
             gh release create dev --prerelease --target "$GITHUB_SHA" --title "Development build" --notes ""
           fi
           gh release upload dev out/zs-utilities.zip --clobber
-          gh release edit dev --notes "Built from $GITHUB_SHA. Install in Decky developer mode from https://github.com/$GITHUB_REPOSITORY/releases/download/dev/zs-utilities.zip"
+          gh release edit dev --notes "Built from $GITHUB_SHA. Install in Decky developer mode from https://github.com/$GH_REPO/releases/download/dev/zs-utilities.zip"
