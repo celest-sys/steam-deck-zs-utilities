@@ -59,7 +59,7 @@ QUESTIONS = {
     9: "How does Steam's mono setting interact with the balance graph?",
 }
 SIGNALS = (signal.SIGINT, signal.SIGTERM, signal.SIGHUP, signal.SIGQUIT)
-MAC = re.compile(r"\b([0-9A-Fa-f]{2}[:_]){5}[0-9A-Fa-f]{2}\b")
+MAC = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
 
 START = time.time()
 PLAYER = "paplay" if shutil.which("paplay") else "pw-play"
