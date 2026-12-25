@@ -160,11 +160,35 @@ function Content() {
   }
 
   useEffect(() => {
-    getServerName().then(setServer, (e) => setServer(`Unavailable: ${e}`));
-    // While the backend is still starting this fails; its first pushed state then loads the panel.
-    getState().then(receive, fail);
     const listener = addEventListener<[State]>("state", receive);
+    // Ask again every 2 s until both answers are in. Decky can lose the answer to a call made
+    // while the backend starts or restarts, and the backend pushes state only when it changes,
+    // so one lost answer would leave the panel on "Starting…".
+    let named = false;
+    const ask = () => {
+      if (!named) {
+        getServerName().then(
+          (name) => {
+            named = true;
+            setServer(name);
+          },
+          (e) => {
+            named = true;
+            setServer(`Unavailable: ${e}`);
+          },
+        );
+      }
+      // While the backend is still starting this fails, and the next try or its first pushed
+      // state loads the panel.
+      if (!loaded.current) getState().then(receive, fail);
+    };
+    ask();
+    const timer = setInterval(() => {
+      if (named && loaded.current) clearInterval(timer);
+      else ask();
+    }, 2000);
     return () => {
+      clearInterval(timer);
       removeEventListener("state", listener);
     };
   }, []);
