@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Z's Utilities, ticket 001: can a PipeWire audioconvert filter graph hold a
+# Z's Utilities: can a PipeWire audioconvert filter graph hold a
 # per-channel gain on the LCD Steam Deck's outputs?
 #
-# ON HOLD: run scratch-inventory.sh (ticket 010) first. This spike gets
+# ON HOLD: run scratch-inventory.sh first. This spike gets
 # redesigned from what the inventory finds.
 #
 # Run on the Deck as the deck user. Over SSH from a PC while the Deck sits in
@@ -936,7 +936,7 @@ def check():
 
 
 def main(mode):
-    out("Z's Utilities spike, ticket 001. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
+    out("Z's Utilities spike. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
     out("Log file: " + LOG.name)
     if mode == "cleanup":
         return

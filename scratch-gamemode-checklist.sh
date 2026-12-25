@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Z's Utilities, ticket 001: Game Mode checklist for the filter-graph balance.
+# Z's Utilities: Game Mode checklist for the filter-graph balance.
 #
 # Answers the open questions that need Game Mode:
 #   Q2  does the gain survive Steam's volume slider and the volume buttons?
@@ -593,7 +593,7 @@ def take_lock():
 
 
 LOG = open(os.path.expanduser(time.strftime("~/zs-gamemode-%Y%m%d-%H%M%S.log")), "w", buffering=1)
-out("Z's Utilities Game Mode checklist, ticket 001. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
+out("Z's Utilities Game Mode checklist. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
 for sig in SIGNALS:
     signal.signal(sig, on_signal)
 lock = take_lock()

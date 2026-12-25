@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Z's Utilities, ticket 010: read-only inventory of the Steam Deck's audio stack.
+# Z's Utilities: read-only inventory of the Steam Deck's audio stack.
 #
 # Changes nothing: no filter graphs, no volume changes, no sound, no restarts.
 # Run it in Game Mode over SSH or in Desktop Mode, not in the nested desktop.
@@ -373,7 +373,7 @@ def earlier_runs():
 
 
 def main():
-    out("Z's Utilities audio inventory, ticket 010. Read-only: changes nothing.")
+    out("Z's Utilities audio inventory. Read-only: changes nothing.")
     out("Log file: " + LOG_PATH)
     rc, so, se = run(["pw-dump"])
     try:

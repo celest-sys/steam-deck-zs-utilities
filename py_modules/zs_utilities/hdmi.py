@@ -1,4 +1,4 @@
-"""Which outputs count as HDMI/DisplayPort (the spec's open question Q7)."""
+"""Which outputs count as HDMI/DisplayPort."""
 
 import re
 from collections.abc import Mapping

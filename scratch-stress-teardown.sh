@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Z's Utilities, ticket 001: stress-test filter-graph teardown on the Steam Deck.
+# Z's Utilities: stress-test filter-graph teardown on the Steam Deck.
 #
 # The second spike run crashed WirePlumber ("double free or corruption") when a
 # filter graph was removed from a Bluetooth sink while another graph stayed on it.
@@ -738,7 +738,7 @@ if any(a not in PATTERNS for a in args):
     print("usage: bash scratch-stress-teardown.sh [A B C D E F]")
     sys.exit(2)
 LOG = open(os.path.expanduser(time.strftime("~/zs-stress-%Y%m%d-%H%M%S.log")), "w", buffering=1)
-out("Z's Utilities filter-graph teardown stress test, ticket 001. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
+out("Z's Utilities filter-graph teardown stress test. Started %s." % time.strftime("%Y-%m-%d %H:%M:%S %z"))
 for sig in SIGNALS:
     signal.signal(sig, on_signal)
 lock = take_lock()
