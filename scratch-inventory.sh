@@ -22,11 +22,11 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 IFS= read -r -d '' PY <<'PYEOF' || true
-import glob, json, os, re, shutil, socket, subprocess, sys, time, traceback
+import glob, ipaddress, json, os, re, shutil, socket, subprocess, sys, time, traceback
 
 MAC = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
 IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
-IPV6 = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])")
+IPV6_TOKEN = re.compile(r"(?<![0-9A-Za-z:.])[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*:[0-9A-Fa-f:.]*(?:%[\w.-]+)?")
 URL_CREDS = re.compile(r"(\w+://)[^\s/@]+@")
 URL_QUERY = re.compile(r"(\w+://[^\s?#]+)[?#]\S*")
 HOME = os.path.expanduser("~")
@@ -42,13 +42,24 @@ CONFIG_DIRS = ["/usr/share/wireplumber", "/etc/wireplumber", "~/.config/wireplum
 CONFIG_HINT = re.compile(r"filter-graph|filter-chain|filter\.graph|node\.filter|audio\.mono|channelmix")
 
 
+def ipv6(match):
+    """Replace a token only if it parses as an IPv6 address (clock times and PCI ids do not)."""
+    token = match.group(0)
+    core = token.rstrip(".:")
+    try:
+        ipaddress.IPv6Address(core)
+    except ValueError:
+        return token
+    return "<ip6>" + token[len(core):]
+
+
 def mask(text):
     """Hide Bluetooth addresses, IP addresses, URL credentials and queries, hostname and home path."""
     text = MAC.sub("XX:XX:XX:XX:XX:XX", text)
     text = URL_CREDS.sub(r"\1<creds>@", text)
     text = URL_QUERY.sub(r"\1?<query>", text)
+    text = IPV6_TOKEN.sub(ipv6, text)  # before IPv4, so ::ffff:192.0.2.1 goes whole
     text = IPV4.sub("<ip>", text)
-    text = IPV6.sub("<ip6>", text)
     if len(HOST) >= 3:
         text = text.replace(HOST, "<host>")
     if len(HOME) > 1:
