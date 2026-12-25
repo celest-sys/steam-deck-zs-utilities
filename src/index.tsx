@@ -16,7 +16,7 @@ import {
 import { addEventListener, callable, definePlugin, removeEventListener } from "@decky/api";
 import { useEffect, useRef, useState } from "react";
 import { FaSlidersH } from "react-icons/fa";
-import { UpdateSection } from "./update";
+import { leaveOwnPanel, UpdateSection } from "./update";
 
 type State = {
   balance: number;
@@ -398,9 +398,12 @@ function Content() {
   );
 }
 
+const NAME = "Z's Utilities";
+
 export default definePlugin(() => ({
-  name: "Z's Utilities",
+  name: NAME,
   titleView: <div className={staticClasses.Title}>Z's Utilities</div>,
   content: <Content />,
   icon: <FaSlidersH />,
+  onDismount: () => leaveOwnPanel(NAME),
 }));

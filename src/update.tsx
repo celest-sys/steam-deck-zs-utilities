@@ -20,6 +20,25 @@ async function installLatest() {
   await backend.call("utilities/install_plugin", LATEST, "Z's Utilities", "dev", "", UPDATE);
 }
 
+// Decky keeps showing the panel of the plugin version that was open when it was replaced, until
+// the user leaves it, so an update looked like it changed nothing. When this version is unloaded,
+// leave its panel the way Decky's back arrow does; reopening the plugin then shows the new version.
+// deckyState is internal to Decky Loader (3.x and 4.0); without it this does nothing.
+type DeckyState = {
+  publicState: () => { activePlugin: { name: string } | null };
+  closeActivePlugin: () => void;
+};
+
+export function leaveOwnPanel(name: string) {
+  try {
+    const loader = (window as unknown as { DeckyPluginLoader?: { deckyState?: DeckyState } }).DeckyPluginLoader;
+    const state = loader?.deckyState;
+    if (state?.publicState().activePlugin?.name === name) state.closeActivePlugin();
+  } catch (e) {
+    console.error("Z's Utilities: could not leave the old panel", e);
+  }
+}
+
 export function UpdateSection() {
   const [error, setError] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
