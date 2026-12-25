@@ -84,6 +84,7 @@ class Controller:
         self._bands: tuple[float, ...] = FLAT  # EQ gains in dB
         self._selected: str | None = "Flat"  # None while the sliders differ from any preset
         self._based_on: str | None = None  # the saved preset the sliders started from; Save overwrites it
+        self._eq_on = True  # off plays the bands flat, to compare before and after
         self._presets: dict[str, tuple[float, ...]] = _load_presets(settings.get("eqPresets"))
         self._boot_id = boot_id
         self._restore_eq(settings.get("eqActive"))
@@ -107,6 +108,7 @@ class Controller:
                 "status": self._status, "reappliedAt": self._reapplied_at,
                 "eq": {"bands": list(self._bands), "selected": self._selected,
                        "basedOn": self._based_on, "presets": sorted(self._presets, key=str.casefold),
+                       "enabled": self._eq_on,
                        "preampDb": Graph(bands=self._bands).preamp_db, "hdmi": self._hdmi}}
 
     async def start(self) -> None:
@@ -137,6 +139,7 @@ class Controller:
         bands[int(index)] = max(-12.0, min(12.0, round(float(db) * 2) / 2))
         self._bands = tuple(bands)
         self._selected = None
+        self._eq_on = True
         self._cancel_reset()
         self._save_eq()
         await self._reconcile(user=True)
@@ -150,10 +153,18 @@ class Controller:
         else:
             return self._answer(f"No preset named {name}")
         self._selected = name
+        self._eq_on = True
         self._cancel_reset()
         self._save_eq()
         await self._reconcile(user=True)
         return self._answer(None)
+
+    async def eq_set_enabled(self, on: bool) -> dict[str, Any]:
+        self._eq_on = bool(on)
+        self._log.info("EQ %s", "on" if self._eq_on else "off")
+        self._save_eq()
+        await self._reconcile(user=True)
+        return self.state()
 
     async def eq_save(self) -> dict[str, Any]:
         """Overwrite the preset the sliders came from. Flat and new tunings need Save as."""
@@ -187,7 +198,11 @@ class Controller:
             self._based_on = None
             self._save_eq()
         if self._selected == name:
-            return await self.eq_select("Flat")
+            # Flat without touching the on/off switch: deleting is not a tuning change.
+            self._bands, self._selected = FLAT, "Flat"
+            self._cancel_reset()
+            self._save_eq()
+            await self._reconcile(user=True)
         return self._answer(None)
 
     def _store_preset(self, name: str) -> None:
@@ -201,7 +216,8 @@ class Controller:
     def _save_eq(self) -> None:
         """Save the EQ in use with the boot it belongs to; a reboot then starts from Flat."""
         self._save("eqActive", {"bands": list(self._bands), "selected": self._selected,
-                                "basedOn": self._based_on, "bootId": self._boot_id})
+                                "basedOn": self._based_on, "enabled": self._eq_on,
+                                "bootId": self._boot_id})
 
     def _restore_eq(self, saved: Any) -> None:
         if not isinstance(saved, dict):
@@ -221,6 +237,7 @@ class Controller:
         self._selected = selected if isinstance(selected, str) and (
             selected == "Flat" or selected in self._presets) else None
         self._based_on = based_on if isinstance(based_on, str) and based_on in self._presets else None
+        self._eq_on = saved.get("enabled") is not False
 
     def _watch_hdmi(self) -> None:
         """Start the unplug timer when HDMI goes away while awake (called on each check)."""
@@ -251,7 +268,7 @@ class Controller:
             self._log.info("HDMI output went away as the Deck slept; EQ kept")
             return
         self._log.info("HDMI output unplugged while awake; EQ reset to Flat")
-        self._bands, self._selected, self._based_on = FLAT, "Flat", None
+        self._bands, self._selected, self._based_on, self._eq_on = FLAT, "Flat", None, True
         self._save_eq()
         await self._reconcile(user=True)
 
@@ -319,7 +336,8 @@ class Controller:
 
     def _graph(self, sink: Sink) -> Graph:
         left, right = balance_gains(self._balance)
-        return Graph(left=left, right=right, bands=self._bands if sink.is_hdmi else FLAT)
+        return Graph(left=left, right=right,
+                     bands=self._bands if sink.is_hdmi and self._eq_on else FLAT)
 
     async def _reconcile(self, *, user: bool, force: bool = False) -> None:
         """Compare the wanted and actual state and fix the difference. Never raises."""

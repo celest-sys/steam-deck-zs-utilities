@@ -897,3 +897,98 @@ def test_a_damaged_saved_eq_state_starts_flat(tmp_path):
     eq = Rig(tmp_path).controller.state()["eq"]
 
     assert (eq["bands"][0], eq["selected"], eq["basedOn"]) == (1.0, None, None)
+
+
+# --- EQ on/off ---
+
+@eq_scenario
+async def test_switching_the_eq_off_plays_flat_and_keeps_the_tuning(rig):
+    await rig.controller.start()
+    await rig.controller.set_balance(25)
+    await tuned(rig, 6.0, -2.0)
+    await rig.controller.eq_save_as("Lisbon")
+
+    state = await rig.controller.eq_set_enabled(False)
+
+    assert rig.audio.bands("hdmi") == FLAT8
+    assert rig.audio.gains("hdmi") == pytest.approx((0.5625, 1.0))  # no preamp, balance kept
+    eq = state["eq"]
+    assert (eq["enabled"], eq["selected"], eq["bands"][:2]) == (False, "Lisbon", [6.0, -2.0])
+    assert rig.audio.loads == 1
+
+
+@eq_scenario
+async def test_switching_the_eq_back_on_restores_the_tuning(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0, -2.0)
+    await rig.controller.eq_set_enabled(False)
+
+    await rig.controller.eq_set_enabled(True)
+
+    assert rig.audio.bands("hdmi") == (6.0, -2.0, 0, 0, 0, 0, 0, 0)
+    assert rig.audio.loads == 1
+
+
+@eq_scenario
+async def test_an_edit_while_off_turns_the_eq_back_on(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0)
+    await rig.controller.eq_set_enabled(False)
+
+    await rig.controller.eq_set_band(1, 3.0)
+
+    assert rig.controller.state()["eq"]["enabled"] is True
+    assert rig.audio.bands("hdmi") == (6.0, 3.0, 0, 0, 0, 0, 0, 0)
+
+
+@eq_scenario
+async def test_picking_a_preset_while_off_turns_the_eq_back_on(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0)
+    await rig.controller.eq_save_as("Lisbon")
+    await rig.controller.eq_set_enabled(False)
+
+    await rig.controller.eq_select("Lisbon")
+
+    assert rig.controller.state()["eq"]["enabled"] is True
+    assert rig.audio.bands("hdmi")[0] == 6.0
+
+
+@eq_scenario
+async def test_the_eq_switch_survives_a_decky_restart(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0)
+    await rig.controller.eq_set_enabled(False)
+    await rig.controller.stop()
+
+    rig.controller = rig.new_controller()
+    await rig.controller.start()
+
+    assert rig.controller.state()["eq"]["enabled"] is False
+    assert rig.audio.bands("hdmi") == FLAT8
+
+
+@eq_scenario
+async def test_a_reset_to_flat_turns_the_eq_back_on(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0)
+    await rig.controller.eq_set_enabled(False)
+    rig.audio.unplug("hdmi")
+    rig.audio.push("Event 'remove' on sink #41")
+    await rig.clock.advance(11)
+
+    eq = rig.controller.state()["eq"]
+    assert (eq["selected"], eq["enabled"]) == ("Flat", True)
+    await rig.controller.stop()
+
+
+@eq_scenario
+async def test_deleting_the_selected_preset_leaves_the_switch_alone(rig):
+    await rig.controller.start()
+    await tuned(rig, 6.0)
+    await rig.controller.eq_save_as("Lisbon")
+    await rig.controller.eq_set_enabled(False)
+
+    result = await rig.controller.eq_delete("Lisbon")
+
+    assert (result["eq"]["selected"], result["eq"]["enabled"]) == ("Flat", False)

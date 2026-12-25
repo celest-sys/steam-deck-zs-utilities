@@ -39,6 +39,9 @@ class Plugin:
     async def eq_select(self, name: str) -> dict:
         return await self._controller().eq_select(name)
 
+    async def eq_set_enabled(self, on: bool) -> dict:
+        return await self._controller().eq_set_enabled(on)
+
     async def eq_save(self) -> dict:
         return await self._controller().eq_save()
 

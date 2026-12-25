@@ -28,6 +28,7 @@ type State = {
     selected: string | null; // a preset name, or null while unsaved
     basedOn: string | null; // the saved preset the sliders came from; Save overwrites it
     presets: string[];
+    enabled: boolean; // off plays the bands flat, to compare
     preampDb: number;
     hdmi: string | null; // the connected HDMI output, if any
   };
@@ -47,6 +48,7 @@ const setAutoCorrect = callable<[on: boolean], State>("set_auto_correct");
 const forceApply = callable<[], State>("force_apply");
 const eqSetBand = callable<[index: number, db: number], State>("eq_set_band");
 const eqSelect = callable<[name: string], Answer>("eq_select");
+const eqSetEnabled = callable<[on: boolean], State>("eq_set_enabled");
 const eqSave = callable<[], Answer>("eq_save");
 const eqSaveAs = callable<[name: string], Answer>("eq_save_as");
 const eqDelete = callable<[name: string], Answer>("eq_delete");
@@ -310,6 +312,18 @@ function Content() {
           />
         </PanelSectionRow>
         <PanelSectionRow>
+          <ToggleField
+            label="EQ on"
+            description="Turn off to hear the TV without the EQ and compare"
+            checked={state?.eq.enabled ?? true}
+            onChange={(on) => {
+              setState((s) => s && { ...s, eq: { ...s.eq, enabled: on } });
+              send("eq-enabled", () => eqSetEnabled(on));
+            }}
+            disabled={state === null}
+          />
+        </PanelSectionRow>
+        <PanelSectionRow>
           <Focusable style={{ display: "flex", gap: "8px" }}>
             <DialogButton onClick={save} disabled={state === null} style={{ minWidth: 0 }}>
               Save
@@ -346,7 +360,7 @@ function Content() {
         ))}
         <PanelSectionRow>
           <Field label="Preamp" bottomSeparator="none">
-            {state ? signed(state.eq.preampDb) : "–"}
+            {state ? (state.eq.enabled ? signed(state.eq.preampDb) : "Off") : "–"}
           </Field>
         </PanelSectionRow>
       </PanelSection>
