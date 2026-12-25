@@ -22,9 +22,16 @@ if ! command -v python3 >/dev/null 2>&1; then
 fi
 
 IFS= read -r -d '' PY <<'PYEOF' || true
-import glob, json, os, re, shutil, subprocess, sys, time, traceback
+import glob, json, os, re, shutil, socket, subprocess, sys, time, traceback
 
 MAC = re.compile(r"(?<![0-9A-Fa-f])(?:[0-9A-Fa-f]{2}[:_-]){5}[0-9A-Fa-f]{2}(?![0-9A-Fa-f])")
+IPV4 = re.compile(r"(?<![\d.])(?:(?:25[0-5]|2[0-4]\d|1?\d?\d)\.){3}(?:25[0-5]|2[0-4]\d|1?\d?\d)(?![\d.])")
+IPV6 = re.compile(r"(?<![0-9A-Fa-f:])(?:[0-9A-Fa-f]{1,4}:){3,7}[0-9A-Fa-f]{1,4}(?![0-9A-Fa-f:])")
+URL_CREDS = re.compile(r"(\w+://)[^\s/@]+@")
+URL_QUERY = re.compile(r"(\w+://[^\s?#]+)[?#]\S*")
+HOME = os.path.expanduser("~")
+HOST = socket.gethostname()
+KERNEL_HINT = re.compile(r"snd|sof|acp|hda|audio|blue|btusb|amdgpu|drm|segfault|oom|gamescope|steam", re.I)
 LABEL = re.sub(r"[^A-Za-z0-9_-]", "", sys.argv[1]) if len(sys.argv) > 1 else ""
 STAMP = time.strftime("%Y%m%d-%H%M%S") + ("-" + LABEL if LABEL else "")
 LOG_PATH = os.path.expanduser("~/zs-inventory-%s.log" % STAMP)
@@ -36,7 +43,17 @@ CONFIG_HINT = re.compile(r"filter-graph|filter-chain|filter\.graph|node\.filter|
 
 
 def mask(text):
-    return MAC.sub("XX:XX:XX:XX:XX:XX", text)
+    """Hide Bluetooth addresses, IP addresses, URL credentials and queries, hostname and home path."""
+    text = MAC.sub("XX:XX:XX:XX:XX:XX", text)
+    text = URL_CREDS.sub(r"\1<creds>@", text)
+    text = URL_QUERY.sub(r"\1?<query>", text)
+    text = IPV4.sub("<ip>", text)
+    text = IPV6.sub("<ip6>", text)
+    if len(HOST) >= 3:
+        text = text.replace(HOST, "<host>")
+    if len(HOME) > 1:
+        text = text.replace(HOME, "~")
+    return text
 
 
 def out(text=""):
@@ -69,9 +86,11 @@ def lines_of(cmd):
     return " / ".join(text) if text else "n/a (rc=%d)" % rc
 
 
-def block(title, cmd, tail=40):
+def block(title, cmd, tail=40, keep=None):
     rc, so, se = run(cmd)
     lines = (so or se).rstrip().splitlines()
+    if keep is not None and so:
+        lines = [l for l in lines if keep.search(l)]
     out("-- %s (rc=%d, %d lines%s)" % (" ".join(cmd) if title is None else title, rc, len(lines),
                                        ", last %d shown" % tail if len(lines) > tail else ""))
     for l in lines[-tail:]:
@@ -287,8 +306,11 @@ def crashes():
     for boot in ("-1", "0"):
         block(None, ["journalctl", "--user", "-b", boot, "--no-pager", "-o", "short-precise",
                      "-u", "pipewire", "-u", "wireplumber", "-u", "pipewire-pulse"], tail=60)
-        block(None, ["journalctl", "--user", "-b", boot, "-p", "err", "--no-pager", "-o", "short-precise"], tail=60)
-        block(None, ["journalctl", "-b", boot, "-p", "err", "--no-pager", "-o", "short-precise"], tail=40)
+        block(None, ["journalctl", "--user", "-b", boot, "-p", "err", "--no-pager", "-o", "short-precise",
+                     "-u", "pipewire*", "-u", "wireplumber*", "-u", "gamescope*", "-u", "steam*"], tail=60)
+        block("kernel errors about audio, Bluetooth, GPU or crashes, boot %s" % boot,
+              ["journalctl", "-k", "-b", boot, "-p", "err", "--no-pager", "-o", "short-precise"],
+              tail=40, keep=KERNEL_HINT)
 
 
 def earlier_runs():
@@ -334,7 +356,9 @@ def main():
             out("  (this section failed)")
             out(traceback.format_exc())
     out("")
-    out("Done. Paste back %s." % LOG_PATH)
+    out("Done. Read the log through before pasting it: Bluetooth and IP addresses, URL queries,")
+    out("the hostname and the home path are masked, but journal lines can still name devices or networks.")
+    out("Paste back %s." % LOG_PATH)
     out("Full PipeWire state: %s (%d B); send it only if asked." % (DUMP_PATH, len(so)))
 
 
