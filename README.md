@@ -4,7 +4,7 @@ Z's Utilities is a private [Decky Loader](https://github.com/SteamDeckHomebrew/d
 
 ## Build the plugin zip
 
-The build runs on x64 Linux, because the template pins Rollup's x64 Linux binary as a required dependency. It needs Node.js 16.14 or newer and `zip`. pnpm 9 runs through `npx`, so it does not need a global install. From the repository root, run:
+Build on your PC, not on the Deck: SteamOS does not ship Node.js. The build runs on x64 Linux, because the template pins Rollup's x64 Linux binary as a required dependency. It needs Node.js 16.14 or newer and `zip`. pnpm 9 runs through `npx`, so it does not need a global install. From the repository root on your PC, run:
 
 ```bash
 scripts/build-zip.sh
