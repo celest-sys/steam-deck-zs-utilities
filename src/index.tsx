@@ -5,7 +5,6 @@ import {
   DropdownItem,
   Field,
   Focusable,
-  ModalRoot,
   PanelSection,
   PanelSectionRow,
   SliderField,
@@ -68,30 +67,63 @@ function balanceLabel(value: number): string {
   return `${near} ${pct}% (${far} ${farText})`;
 }
 
+// Dialogs opened from the Quick Access Menu follow CSS Loader's preset dialog: Steam's
+// ConfirmModal gets only onCancel, never closeModal, and the dialog closes itself exactly once
+// when its work is done. The earlier custom ModalRoot dialog left the Steam UI unresponsive
+// after a save on the Deck.
+
+// Closes the dialog at most once, whichever of B, Cancel or the finished work comes first.
+function useCloseOnce(closeModal?: () => void) {
+  const closed = useRef(false);
+  return () => {
+    if (closed.current) return;
+    closed.current = true;
+    closeModal?.();
+  };
+}
+
 // Asks for a preset name; the text field brings up the Steam keyboard. Stays open on a
 // rejected name so the message can be read and the name fixed.
 function SaveAsModal(props: { closeModal?: () => void; save: (name: string) => Promise<string | null> }) {
   const [name, setName] = useState("");
   const [message, setMessage] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
-  async function submit() {
-    setSaving(true);
-    const rejected = await props.save(name);
-    setSaving(false);
-    if (rejected) setMessage(rejected);
-    else props.closeModal?.();
-  }
+  const close = useCloseOnce(props.closeModal);
   return (
-    <ModalRoot closeModal={props.closeModal} onCancel={props.closeModal}>
+    <ConfirmModal
+      strTitle="Save EQ preset"
+      strOKButtonText="Save"
+      bOKDisabled={saving}
+      onCancel={close}
+      onOK={async () => {
+        setSaving(true);
+        const rejected = await props.save(name);
+        setSaving(false);
+        if (rejected) setMessage(rejected);
+        else close();
+      }}
+    >
       <TextField label="Preset name" value={name} onChange={(e) => setName(e.target.value)} />
       {message && <div style={{ marginTop: "8px" }}>{message}</div>}
-      <Focusable style={{ display: "flex", gap: "8px", marginTop: "16px" }}>
-        <DialogButton onClick={submit} disabled={saving}>
-          Save
-        </DialogButton>
-        <DialogButton onClick={props.closeModal}>Cancel</DialogButton>
-      </Focusable>
-    </ModalRoot>
+    </ConfirmModal>
+  );
+}
+
+function DeleteModal(props: { closeModal?: () => void; name: string; remove: () => Promise<unknown> }) {
+  const [busy, setBusy] = useState(false);
+  const close = useCloseOnce(props.closeModal);
+  return (
+    <ConfirmModal
+      strTitle={`Delete the preset "${props.name}"?`}
+      strOKButtonText="Delete"
+      bOKDisabled={busy}
+      onCancel={close}
+      onOK={async () => {
+        setBusy(true);
+        await props.remove();
+        close();
+      }}
+    />
   );
 }
 
@@ -188,13 +220,7 @@ function Content() {
   function remove() {
     const name = state?.eq.selected;
     if (!name || name === "Flat") return;
-    showModal(
-      <ConfirmModal
-        strTitle={`Delete the preset "${name}"?`}
-        strOKButtonText="Delete"
-        onOK={() => preset("eq-delete", () => eqDelete(name))}
-      />,
-    );
+    showModal(<DeleteModal name={name} remove={() => preset("eq-delete", () => eqDelete(name))} />);
   }
 
   function move(value: number) {
