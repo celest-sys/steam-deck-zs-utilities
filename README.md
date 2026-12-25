@@ -1,8 +1,18 @@
 # Z's Utilities
 
-Z's Utilities is a private [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin for the Steam Deck. It will add a left/right audio balance that Steam's volume control cannot undo, and later an equalizer for HDMI output. This version is the skeleton: its Quick Access Menu panel has an empty Balance section and shows the name of the audio server the backend reaches through `pactl info`.
+Z's Utilities is a personal [Decky Loader](https://github.com/SteamDeckHomebrew/decky-loader) plugin for the Steam Deck, not listed in the Decky plugin store. It will add a left/right audio balance that Steam's volume control cannot undo, and later an equalizer for HDMI output. This version is the skeleton: its Quick Access Menu panel has an empty Balance section and shows the name of the audio server the backend reaches through `pactl info`.
 
-## Build the plugin zip
+## Install on the Deck from the latest build
+
+Every push to `main` runs the [dev build workflow](.github/workflows/dev-build.yml) on GitHub Actions. It runs the backend tests on Python 3.11, builds the plugin zip and replaces the zip on the rolling `dev` pre-release. To install that build:
+
+1. On the Deck, open the Quick Access Menu, go to the Decky tab and open its settings (the gear icon).
+2. Under General, turn on Developer mode. A Developer page appears in the settings.
+3. On the Developer page, choose "Install Plugin from URL" and enter `https://github.com/celest-sys/steam-deck-zs-utilities/releases/download/dev/zs-utilities.zip`.
+
+"Z's Utilities" then shows up in the Decky tab. To update, install from the same URL again once the workflow has finished. The plugin runs as the `deck` user: `plugin.json` has an empty `flags` list, so Decky does not give it root.
+
+## Build the plugin zip yourself
 
 Build on your PC, not on the Deck: SteamOS does not ship Node.js. The build runs on x64 Linux, because the template pins Rollup's x64 Linux binary as a required dependency. It needs Node.js 16.14 or newer and `zip`. pnpm 9 runs through `npx`, so it does not need a global install. From the repository root on your PC, run:
 
@@ -10,18 +20,9 @@ Build on your PC, not on the Deck: SteamOS does not ship Node.js. The build runs
 scripts/build-zip.sh
 ```
 
-The script installs the frontend dependencies from `pnpm-lock.yaml`, builds the frontend into `dist/`, and packages the plugin as `out/zs-utilities-v<version>.zip`. The version comes from `package.json`. The zip holds one `zs-utilities/` folder with `dist/`, `py_modules/`, `main.py`, `plugin.json`, `package.json`, `LICENSE` and this README.
+The script installs the frontend dependencies from `pnpm-lock.yaml`, builds the frontend into `dist/`, and packages the plugin as `out/zs-utilities.zip`. The zip holds one `zs-utilities/` folder with `dist/`, `py_modules/`, `main.py`, `plugin.json`, `package.json`, `LICENSE` and this README.
 
-To rebuild only the frontend while working on it, run `npx pnpm@9 run build`.
-
-## Install on the Deck with developer mode
-
-1. Copy the zip to the Deck, for example with `scp out/zs-utilities-v0.0.1.zip deck@steamdeck:~/Downloads/` once SSH is set up on the Deck.
-2. On the Deck, open the Quick Access Menu, go to the Decky tab and open its settings (the gear icon).
-3. Under General, turn on Developer mode. A Developer page appears in the settings.
-4. On the Developer page, choose "Install Plugin from ZIP File", browse to the zip and confirm.
-
-"Z's Utilities" then shows up in the Decky tab. Installing a newer zip the same way replaces the old version. The plugin runs as the `deck` user: `plugin.json` has an empty `flags` list, so Decky does not give it root.
+To install a local build, copy the zip to the Deck (for example with `scp out/zs-utilities.zip deck@steamdeck:~/Downloads/` once SSH is set up on the Deck). Then choose "Install Plugin from ZIP File" on Decky's Developer page and browse to it. To rebuild only the frontend while working on it, run `npx pnpm@9 run build`.
 
 ## Logs
 

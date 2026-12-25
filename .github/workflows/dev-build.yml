@@ -1,0 +1,47 @@
+# On every push to main: run the backend tests, build the plugin zip and
+# replace it on the rolling "dev" pre-release, so the Deck can install from
+# https://github.com/<owner>/<repo>/releases/download/dev/zs-utilities.zip
+name: Dev build
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: dev-build
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: astral-sh/setup-uv@v6
+
+      # Decky Loader runs the backend on Python 3.11.
+      - name: Test the backend
+        run: uv run --python 3.11 pytest
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Build the plugin zip
+        run: scripts/build-zip.sh
+
+      - name: Publish to the dev pre-release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view dev >/dev/null 2>&1; then
+            gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/tags/dev" -f sha="$GITHUB_SHA" -F force=true >/dev/null
+          else
+            gh release create dev --prerelease --target "$GITHUB_SHA" --title "Development build" --notes ""
+          fi
+          gh release upload dev out/zs-utilities.zip --clobber
+          gh release edit dev --notes "Built from $GITHUB_SHA. Install in Decky developer mode from https://github.com/$GITHUB_REPOSITORY/releases/download/dev/zs-utilities.zip"
